@@ -1,0 +1,90 @@
+name: Bug 报告
+description: 功能异常、呼出不来、点应用没反应
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        先看一遍 [README 的排障表](https://github.com/fdmdf/HyperSide#排障)。缺 ROM 版本、模块版本、日志这三样，基本无法定位。
+
+  - type: input
+    id: device
+    attributes:
+      label: 机型与 ROM
+      description: 设置 → 我的设备 → 全部参数与信息
+      placeholder: 小米 14 / HyperOS 3.0.4.0
+    validations:
+      required: true
+
+  - type: input
+    id: android
+    attributes:
+      label: Android 版本
+      placeholder: Android 16
+    validations:
+      required: true
+
+  - type: input
+    id: module-version
+    attributes:
+      label: HyperSide 版本
+      description: 应用内「关于」，或 dumpsys package io.github.fdmdf.hyperside | grep versionName
+      placeholder: 4.0.0
+    validations:
+      required: true
+
+  - type: input
+    id: lsposed
+    attributes:
+      label: LSPosed 版本 / libxposed API
+      placeholder: LSPosed 1.9.x / API 102
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: 作用域
+      options:
+        - label: 只勾了「系统框架（system）」
+          required: true
+        - label: 装完后已重启手机（或重启 system_server）
+          required: true
+        - label: 首页的模块总开关已打开
+          required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 从解锁开始写，精确到"拖了多长、什么时候松手"
+      placeholder: |
+        1. 在桌面按住左边缘把手
+        2. 往右拖约 1 厘米后立刻松手
+        3. 面板展开后马上缩回
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志
+      description: adb logcat -s HyperSide | grep -E "HYPEROS_|MODULE_"；请贴代码块或附件，不要截图
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: 其他信息
+      description: 录屏、是否单手操作、导航方式、是否开了横屏/游戏屏蔽等
+    validations:
+      required: false

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 使用说明与排障表
+    url: https://github.com/fdmdf/HyperSide#排障
+    about: 「呼出不来」「点了没反应」「只有一侧有把手」这类问题先看这里
+  - name: 自测清单
+    url: https://github.com/fdmdf/HyperSide/blob/main/docs/TESTING.md
+    about: 逐项验证模块是否按预期工作

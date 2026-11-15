@@ -1,0 +1,63 @@
+# Gradle / Kotlin generated state
+.gradle/
+.kotlin/
+**/build/
+
+# Local machine configuration
+local.properties
+*.log
+*.hprof
+
+# Android Studio / IntelliJ IDEA
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Packaged build artifacts
+*.apk
+*.aab
+*.apks
+*.idsig
+output-metadata.json
+/app/debug/
+/app/release/
+/app/profile/
+
+# Signing and service configuration
+*.jks
+*.keystore
+key.properties
+keystore.properties
+signing.properties
+secrets.properties
+google-services.json
+
+# Local research and reverse-engineering material
+/references/
+/.analysis/
+/reverse/
+/decompiled/
+
+# Local AI development instructions
+/AGENTS.md
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Local build output and scratch pages
+build-out/
+tmp/
+artifact.zip
+
+# 本地工程纪律（不随仓库分发）
+/CONSTRAINTS.md
+
+# Local build output
+out/
+PUSH_TOKEN.txt
+
+# 演示图（11MB，未在 README 引用；需要时单独压缩成 webp/mp4 再提交）
+/docs/images/preview.gif

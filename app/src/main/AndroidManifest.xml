@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <permission
+        android:name="io.github.fdmdf.hyperside.permission.REQUEST_ENTRY_CATALOG"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="io.github.fdmdf.hyperside.permission.REQUEST_ENTRY_CATALOG" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".HyperSideApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.HyperSide">
+
+        <activity
+            android:name=".MainActivity"
+            android:enableOnBackInvokedCallback="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            把手被拖到另一侧时，system_server 发一条广播过来，把「侧边条触发位置」
+            同步进配置（详见 framework/SideBarSideAdoptedReceiver）。必须 exported：
+            发送方是 system uid，非导出接收器收不到；安全性靠接收方校验 sentFromUid。
+        -->
+        <receiver
+            android:name=".framework.SideBarSideAdoptedReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="io.github.fdmdf.hyperside.action.SIDEBAR_SIDE_DRAGGED" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>

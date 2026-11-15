@@ -1,0 +1,10 @@
+# 统一换行符，避免 Windows 上 checkout 后脚本失效
+* text=auto eol=lf
+
+# 二进制文件不做换行转换
+*.jar   binary
+*.png   binary
+*.gif   binary
+*.webp  binary
+*.apk   binary
+*.jks   binary
