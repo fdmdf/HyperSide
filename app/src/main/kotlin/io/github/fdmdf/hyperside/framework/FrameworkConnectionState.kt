@@ -50,25 +50,30 @@ internal data class FrameworkConnectionState(
 
     companion object {
         /**
-         * 本模块只跑在 system_server 里，因此只需要一个作用域。
+         * 注入点已从 system_server 迁移到小米安全中心（`com.miui.securitycenter`，
+         * `sharedUserId = android.uid.system`）。实际工作在它的开机常驻
+         * `com.miui.securitycenter.remote` 进程。
          *
-         * 上游要求 system + SystemUI + 智能侧边栏，是因为它分别在这三个进程里挂了钩子；
-         * HyperOS 版的输入拦截、浮层、启动全部收在 system_server，多要的进程只会让
-         * LSPosed 里出现永远勾不上的空槽（模块用 scope.list 固定作用域，用户改不了）。
+         * 因此模块只需要这一个作用域。`scope.list` 用 staticScope 固定了它，
+         * LSPosed 里用户不可改动。
          */
-        val REQUIRED_SCOPES: Set<String> = linkedSetOf("system")
+        val REQUIRED_SCOPES: Set<String> = linkedSetOf("com.miui.securitycenter")
 
         /**
          * 把框架报上来的作用域名收敛成本模块使用的名字。
          *
-         * 不同框架/版本对 system_server 的叫法不一致（system / android / system_server），
-         * 直接字符串比较会让作用域永远显示"缺少"，进而把总开关锁死。
+         * 框架/版本对 system_server 的叫法不一致（system / android / system_server），
+         * 也可能带 userId 后缀（如 `com.miui.securitycenter/1000`）。这里统一剥成
+         * 裸包名再比较，避免字符串差异把总开关锁死。
          */
-        fun normalizeScope(scope: String): String? =
-            when (scope) {
-                "system", "android", "system_server" -> "system"
-                else -> scope.takeIf { it in REQUIRED_SCOPES }
+        fun normalizeScope(scope: String): String? {
+            val bare = scope.substringBefore(':').substringBefore('/').trim()
+            return when {
+                bare == "com.miui.securitycenter" -> "com.miui.securitycenter"
+                bare == "system" || bare == "android" || bare == "system_server" -> "system"
+                else -> null
             }
+        }
     }
 }
 

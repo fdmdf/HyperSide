@@ -4,18 +4,23 @@ import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface
-import io.github.fdmdf.hyperside.hook.HyperOsSystemInstaller
+import io.github.fdmdf.hyperside.hook.HyperOsDockInstaller
 import io.github.fdmdf.hyperside.hook.ProcessConfiguration
 
 /**
  * libxposed API 102 入口（HyperOS 版）。
  *
- * 作用域只有 system（system_server）：
- * - 手势采集用 AOSP 的 `InputManager.monitorGestureInput`，pilfer 之后事件仍留在本进程；
- * - 浮层是 system_server 里直接 addView 的窗口；
- * - 小窗启动由本进程以 uid 1000 调 `startActivity` 完成。
+ * 注入点从 system_server 换成安全中心（`com.miui.securitycenter`）的开机常驻
+ * 进程 `com.miui.securitycenter.remote`。该进程承载 BootReceiver（BOOT_COMPLETED）
+ * 与大量常驻 service/provider，开机即被拉起、持续存活；包级 `sharedUserId =
+ * android.uid.system`（uid 1000）使它能挂 type 2026 系统窗口，侧边条把手/面板
+ * 可以在这里直接 addView。
  *
- * 因此不再需要 SystemUI / 侧边栏进程的作用域，装得越少，开机风险越小。
+ * 此前误选了 `:ui` 子进程：它只承载 DockWindowManagerService 等非自启组件，
+ * 开机不会被拉起，导致锚点永不触发、侧边条不显示。
+ *
+ * 代价：扇形呼出依赖的 `InputManager.monitorGestureInput` 是 system_server 独有，
+ * 在本进程不可用，扇形会自动停用，仅保留侧边条。
  */
 class ModuleMain : XposedModule() {
     private var processName: String? = null
@@ -24,7 +29,8 @@ class ModuleMain : XposedModule() {
 
     override fun onModuleLoaded(param: XposedModuleInterface.ModuleLoadedParam) {
         processName = param.processName
-        if (!param.isSystemServer) {
+        // 只在开机常驻的 remote 进程工作；主进程、:ui、bootaware 等其它进程一律 detach。
+        if (param.processName != TARGET_PROCESS) {
             log(Log.DEBUG, TAG, "MODULE_SKIPPED_UNEXPECTED_PROCESS_" + LogTag.of(param.processName))
             detach()
             return
@@ -36,11 +42,8 @@ class ModuleMain : XposedModule() {
             detach()
             return
         }
-        if (properties and XposedInterface.PROP_CAP_SYSTEM == 0L) {
-            log(Log.WARN, TAG, "MODULE_SYSTEM_CAPABILITY_UNAVAILABLE")
-            detach()
-            return
-        }
+        // 不再要求 PROP_CAP_SYSTEM：作用域已从 System Framework 换成安全中心，
+        // 本进程不是 system_server，没有也不需要有这个能力。
 
         io.github.fdmdf.hyperside.log.ModuleLog.attach { priority, code, throwable ->
             log(priority, TAG, code, throwable)
@@ -84,11 +87,12 @@ class ModuleMain : XposedModule() {
         }
     }
 
-    override fun onSystemServerStarting(param: XposedModuleInterface.SystemServerStartingParam) {
+    override fun onPackageLoaded(param: XposedModuleInterface.PackageLoadedParam) {
+        if (param.packageName != TARGET_PACKAGE) return
         val settings = configuration ?: return
         if (hooksInstalled) return
         hooksInstalled = true
-        HyperOsSystemInstaller(this, settings).install(param.classLoader)
+        HyperOsDockInstaller(this, settings).install(param.defaultClassLoader)
     }
 
     override fun onHotReloading(param: XposedModuleInterface.HotReloadingParam): Boolean {
@@ -104,6 +108,12 @@ class ModuleMain : XposedModule() {
 
     private companion object {
         const val TAG = "HyperSide"
+
+        /** 注入目标包：小米安全中心（原生侧边栏所在包）。 */
+        const val TARGET_PACKAGE = "com.miui.securitycenter"
+
+        /** 注入目标进程：安全中心的开机常驻后台进程（BootReceiver 所在）。 */
+        const val TARGET_PROCESS = "com.miui.securitycenter.remote"
     }
 
     /** 进程名转成日志里可安全拼接的短标记。 */

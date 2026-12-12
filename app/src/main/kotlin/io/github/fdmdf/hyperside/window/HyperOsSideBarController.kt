@@ -97,6 +97,9 @@ internal class HyperOsSideBarController(
             CornerSide.Right to positionStore.loadFraction(CornerSide.Right),
         )
 
+    /** 上次重算把手几何时的方向；方向切换时重读该方向自己的槽位（见 [refreshFractionsForOrientation]）。 */
+    private var lastOrientationLandscape = isLandscape()
+
     /** 拖动换边留下的本地覆盖（见 `SideBarSideResolver`）；null = 按配置走。 */
     private var sideOverride: SideBarSides? = positionStore.loadOverride()
     private var sideOverrideBase: SideBarSides? = positionStore.loadOverrideBase()
@@ -1247,10 +1250,38 @@ internal class HyperOsSideBarController(
      * 位置记的是"屏幕高度的比例"，而窗口只认像素偏移：竖屏 2400px 上拖到 90% 的把手，
      * 换到 1080px 的横屏会算出屏幕外的 y，用户再也按不到。另外把手长度与贴边距离
      * 也是可调项，调完必须连带改窗口宽高与 x，所以这里一律走 [applyHandleGeometry]。
+     *
+     * 方向切换是这条路径里的特例：此时要读回"该方向自己的比例"而不是沿用旧方向的，
+     * 也不能 capture（窗口当前 y 是旧方向的过渡值，反算回写会污染新方向的槽位）。
      */
     private fun reapplyHandleGeometry() {
         if (disposed) return
-        for ((side, view) in handles) applyHandleGeometry(side, view)
+        val orientationChanged = refreshFractionsForOrientation()
+        for ((side, view) in handles) {
+            applyHandleGeometry(side, view, capture = !orientationChanged)
+        }
+    }
+
+    /**
+     * 方向切换时把把手位置切到该方向自己的槽位，返回"是否发生了方向切换"。
+     *
+     * 竖屏/横屏各存一份纵向比例（见 [SideBarHandlePositionStore]），旋转后读对应那份，
+     * 两边的位置互不覆盖。调用方据此决定是否跳过 capture 回写。
+     */
+    private fun refreshFractionsForOrientation(): Boolean {
+        val landscape = isLandscape()
+        if (landscape == lastOrientationLandscape) return false
+        lastOrientationLandscape = landscape
+        fractions[CornerSide.Left] = positionStore.loadFraction(CornerSide.Left)
+        fractions[CornerSide.Right] = positionStore.loadFraction(CornerSide.Right)
+        debug("HYPEROS_SIDEBAR_ORIENTATION_" + if (landscape) "LANDSCAPE" else "PORTRAIT")
+        return true
+    }
+
+    /** 与位置存储的方向判断保持一致：用 displayMetrics 宽高比判断横屏。 */
+    private fun isLandscape(): Boolean {
+        val metrics = context.resources.displayMetrics
+        return metrics.widthPixels > metrics.heightPixels
     }
 
     /** 按下时的兜底：某些机型不派发配置变化，只有屏幕高度变了才重算一次。 */

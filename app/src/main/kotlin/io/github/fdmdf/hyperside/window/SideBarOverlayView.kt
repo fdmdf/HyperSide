@@ -1585,7 +1585,11 @@ internal class SideBarOverlayView(
         if (count <= 0) return
         val first =
             SideBarGeometry.firstVisibleIndex(scrollPx, count, itemRows(), density, style)
-        val last = (first + itemRows() - 1).coerceAtMost(count - 1)
+        // 预加载一行：滚动偏移落在两行之间时（拖拽/fling 的中间态），内容整体上移，
+        // 底部会露出不足一行的空白。把 last 放宽到 first + itemRows，多画出的那一行
+        // 会把这段空白顶满，往上拖的时候面板底边就不会再露出一块没内容的白。
+        // 超出可视区的部分由下方 clipRect 裁掉，不参与命中判定。
+        val last = (first + itemRows()).coerceAtMost(count - 1)
 
         // 内容裁剪：滚动时首尾半行不会溢到圆角外面。
         val clip =

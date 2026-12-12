@@ -194,7 +194,7 @@ internal class FrameworkConnectionRepository(private val context: Context) {
         val intent =
             Intent(ModulePreferences.ACTION_SIDEBAR_SIDE_DEFAULT)
                 .putExtra(ModulePreferences.EXTRA_SIDEBAR_SIDE, sides.storedValue)
-                .setPackage("android")
+                .setPackage(ModulePreferences.INJECTION_TARGET_PACKAGE)
         runCatching { context.sendBroadcast(intent) }
     }
 
@@ -279,7 +279,7 @@ internal class FrameworkConnectionRepository(private val context: Context) {
         val intent = Intent(ModulePreferences.ACTION_RESET_SIDEBAR_HANDLE)
         val options = android.app.BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle()
         try {
-            context.sendBroadcast(intent.setPackage("android"), null, options)
+            context.sendBroadcast(intent.setPackage(ModulePreferences.INJECTION_TARGET_PACKAGE), null, options)
         } catch (_: RuntimeException) {
             // 接收方不在时忽略：位置保持原样，不影响其他设置。
         }
@@ -294,7 +294,7 @@ internal class FrameworkConnectionRepository(private val context: Context) {
         val intent = Intent(ModulePreferences.ACTION_CLEAR_SIDEBAR_USAGE)
         val options = android.app.BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle()
         try {
-            context.sendBroadcast(intent.setPackage("android"), null, options)
+            context.sendBroadcast(intent.setPackage(ModulePreferences.INJECTION_TARGET_PACKAGE), null, options)
         } catch (_: RuntimeException) {
             // 接收方不在时忽略：记录保持原样，不影响其他设置。
         }
@@ -376,7 +376,7 @@ internal class FrameworkConnectionRepository(private val context: Context) {
         val options = android.app.BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle()
         try {
             // 接收方只有 system_server（本模块唯一的作用域）。
-            context.sendBroadcast(intent.setPackage("android"), null, options)
+            context.sendBroadcast(intent.setPackage(ModulePreferences.INJECTION_TARGET_PACKAGE), null, options)
         } catch (_: RuntimeException) {
             // Remote preference commit remains authoritative if a target process is unavailable.
         }

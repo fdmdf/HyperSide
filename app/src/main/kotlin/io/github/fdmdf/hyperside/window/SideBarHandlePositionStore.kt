@@ -21,9 +21,14 @@ import io.github.fdmdf.hyperside.gesture.CornerSide
  * **左右各一份**（3.5.27）：3.5.26 及以前只有一个 `handle_fraction`，两侧共用。
  * 于是"把右手边拖到 60%，锁屏再解锁，左手边也跑到 60%"——锁屏会把把手窗口全摘掉，
  * 解锁重建时两边读的是同一个值。现在左右分键，旧键只用于迁移。
+ *
+ * **横竖屏各一份**（4.0.1）：把手纵向比例只在"屏幕高度"这一个尺度上有意义，竖屏
+ * 2400px 与横屏 1080px 差一倍多，共用一份比例会让横竖切换时把手跳到不想要的高度。
+ * 现在方向也参与分键，竖屏/横屏各自独立记忆，切换方向读各自那份，互不覆盖。
  */
 internal class SideBarHandlePositionStore(private val context: Context) {
-    private val cachedFractions = HashMap<CornerSide, Float>()
+    /** 缓存键 = 方向感知的存储键；方向切换后 key 不同，自然读到另一份。 */
+    private val cachedFractions = HashMap<String, Float>()
 
     @Volatile
     private var cachedOverride: SideBarSides? = null
@@ -35,45 +40,49 @@ internal class SideBarHandlePositionStore(private val context: Context) {
     private var overrideLoaded = false
 
     fun loadFraction(side: CornerSide): Float {
-        cachedFractions[side]?.let { return it }
+        val key = keyOf(side)
+        cachedFractions[key]?.let { return it }
         val preferences = runCatching { preferences() }.getOrNull()
-        val own =
+        val read = { name: String, fallback: Float ->
             preferences
                 ?.let {
-                    runCatching { it.getFloat(keyOf(side), Float.NaN) }
+                    runCatching { it.getFloat(name, fallback) }
                         .onFailure { error -> Log.w(TAG, "HYPEROS_SIDEBAR_POSITION_READ_FAILED", error) }
                         .getOrNull()
                 }
                 ?.takeIf { it.isFinite() }
-        // 旧键只在"自己这一侧还没存过"时兜底：升级那一版两侧都还没有新键，
-        // 于是两边都继承旧值，用户感知不到位置被重置。
+        }
+        // 迁移链：当前方向键 → 左右不分方向的旧键 → 3.5.26 及以前的全局单键 → 默认值。
+        // 层层兜底保证升级/降级后位置都不会被无谓重置。
+        val own = read(key, Float.NaN)
+        val sideLegacy = if (own == null) read(legacySideKeyOf(side), Float.NaN) else null
         val legacy =
-            if (own == null) {
-                preferences
-                    ?.let {
-                        runCatching {
-                            it.getFloat(
-                                ModulePreferences.KEY_SIDEBAR_HANDLE_FRACTION,
-                                ModulePreferences.DEFAULT_SIDEBAR_HANDLE_FRACTION,
-                            )
-                        }.getOrNull()
-                    }
+            if (own == null && sideLegacy == null) {
+                preferences?.let {
+                    runCatching {
+                        it.getFloat(
+                            ModulePreferences.KEY_SIDEBAR_HANDLE_FRACTION,
+                            ModulePreferences.DEFAULT_SIDEBAR_HANDLE_FRACTION,
+                        )
+                    }.getOrNull()
+                }
             } else {
                 null
             }
-        val sanitized = SideBarSideResolver.migrateFraction(legacy, own)
-        cachedFractions[side] = sanitized
+        val sanitized = SideBarSideResolver.migrateFraction(legacy, own ?: sideLegacy)
+        cachedFractions[key] = sanitized
         return sanitized
     }
 
     fun saveFraction(side: CornerSide, fraction: Float) {
         val sanitized = fraction.coerceIn(0f, 1f)
-        cachedFractions[side] = sanitized
+        val key = keyOf(side)
+        cachedFractions[key] = sanitized
         runCatching {
             val committed =
                 preferences()
                     .edit()
-                    .putFloat(keyOf(side), sanitized)
+                    .putFloat(key, sanitized)
                     .commit()
             if (!committed) Log.w(TAG, "HYPEROS_SIDEBAR_POSITION_WRITE_REJECTED", null)
         }.onFailure { Log.w(TAG, "HYPEROS_SIDEBAR_POSITION_WRITE_FAILED", it) }
@@ -120,10 +129,9 @@ internal class SideBarHandlePositionStore(private val context: Context) {
         }.onFailure { Log.w(TAG, "HYPEROS_SIDEBAR_SIDE_CLEAR_FAILED", it) }
     }
 
-    /** 设置页「恢复默认位置」：两侧回默认高度，并回到配置选的那一侧。 */
+    /** 设置页「恢复默认位置」：两侧、两个方向全部回默认高度，并回到配置选的那一侧。 */
     fun reset() {
-        cachedFractions[CornerSide.Left] = ModulePreferences.DEFAULT_SIDEBAR_HANDLE_FRACTION
-        cachedFractions[CornerSide.Right] = ModulePreferences.DEFAULT_SIDEBAR_HANDLE_FRACTION
+        cachedFractions.clear()
         cachedOverride = null
         cachedOverrideBase = null
         overrideLoaded = true
@@ -131,8 +139,13 @@ internal class SideBarHandlePositionStore(private val context: Context) {
             val committed =
                 preferences()
                     .edit()
+                    .remove(ModulePreferences.KEY_SIDEBAR_HANDLE_FRACTION)
                     .remove(ModulePreferences.KEY_SIDEBAR_HANDLE_FRACTION_LEFT)
                     .remove(ModulePreferences.KEY_SIDEBAR_HANDLE_FRACTION_RIGHT)
+                    .remove(ModulePreferences.KEY_SIDEBAR_HANDLE_FRACTION_LEFT_PORTRAIT)
+                    .remove(ModulePreferences.KEY_SIDEBAR_HANDLE_FRACTION_LEFT_LANDSCAPE)
+                    .remove(ModulePreferences.KEY_SIDEBAR_HANDLE_FRACTION_RIGHT_PORTRAIT)
+                    .remove(ModulePreferences.KEY_SIDEBAR_HANDLE_FRACTION_RIGHT_LANDSCAPE)
                     .remove(ModulePreferences.KEY_SIDEBAR_SIDE_OVERRIDE)
                     .remove(ModulePreferences.KEY_SIDEBAR_SIDE_OVERRIDE_BASE)
                     .commit()
@@ -168,11 +181,32 @@ internal class SideBarHandlePositionStore(private val context: Context) {
     private fun preferences() =
         context.getSharedPreferences(ModulePreferences.SIDEBAR_HANDLE_STORE, Context.MODE_PRIVATE)
 
+    /** 当前方向下的存储键：竖屏与横屏各写各的槽位。 */
     private fun keyOf(side: CornerSide): String =
+        if (isLandscape()) {
+            when (side) {
+                CornerSide.Left -> ModulePreferences.KEY_SIDEBAR_HANDLE_FRACTION_LEFT_LANDSCAPE
+                CornerSide.Right -> ModulePreferences.KEY_SIDEBAR_HANDLE_FRACTION_RIGHT_LANDSCAPE
+            }
+        } else {
+            when (side) {
+                CornerSide.Left -> ModulePreferences.KEY_SIDEBAR_HANDLE_FRACTION_LEFT_PORTRAIT
+                CornerSide.Right -> ModulePreferences.KEY_SIDEBAR_HANDLE_FRACTION_RIGHT_PORTRAIT
+            }
+        }
+
+    /** 左右分键、但不分方向的旧键，仅用于升级迁移读取。 */
+    private fun legacySideKeyOf(side: CornerSide): String =
         when (side) {
             CornerSide.Left -> ModulePreferences.KEY_SIDEBAR_HANDLE_FRACTION_LEFT
             CornerSide.Right -> ModulePreferences.KEY_SIDEBAR_HANDLE_FRACTION_RIGHT
         }
+
+    /** 与把手定位（[HyperOsSideBarController]）保持一致：用 displayMetrics 宽高比判断方向。 */
+    private fun isLandscape(): Boolean {
+        val metrics = context.resources.displayMetrics
+        return metrics.widthPixels > metrics.heightPixels
+    }
 
     private companion object {
         const val TAG = "HyperSide"

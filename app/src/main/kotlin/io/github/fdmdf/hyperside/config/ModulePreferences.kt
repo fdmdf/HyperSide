@@ -110,6 +110,15 @@ internal object ModulePreferences {
     /** 模块自己的包名：hook 在 system_server 里跑，`context.packageName` 是 android。 */
     const val MODULE_PACKAGE = "io.github.fdmdf.hyperside"
 
+    /**
+     * 注入目标包：小米安全中心（原生侧边栏所在包，`:ui` 子进程挂着
+     * `DockWindowManagerService`，`sharedUserId = android.uid.system`）。
+     *
+     * 模块 App 下发的指令广播（复位把手、清使用记录、推送设置等）都定向发到这个包，
+     * 由运行在 `:ui` 进程里的协调器接收。
+     */
+    const val INJECTION_TARGET_PACKAGE = "com.miui.securitycenter"
+
     const val KEY_AUTO_CLOSE_WINDOW = "auto_close_window_v1"
     const val DEFAULT_AUTO_CLOSE_WINDOW = false
 
@@ -344,6 +353,16 @@ internal object ModulePreferences {
     /** 左右把手各存一份纵向比例：共用一份时，动过右边再锁屏解锁，左边会跑到右边的高度。 */
     const val KEY_SIDEBAR_HANDLE_FRACTION_LEFT = "handle_fraction_left"
     const val KEY_SIDEBAR_HANDLE_FRACTION_RIGHT = "handle_fraction_right"
+
+    /**
+     * 竖屏 / 横屏各存一份纵向比例：同一比例在两种方向下对应完全不同的物理位置
+     * （竖屏 2400px 与横屏 1080px 差一倍多），共用一份会导致横竖切换时把手跳到
+     * 不想要的高度。4.0.1 起按方向分键，竖屏和横屏的位置互不影响。
+     */
+    const val KEY_SIDEBAR_HANDLE_FRACTION_LEFT_PORTRAIT = "handle_fraction_left_portrait"
+    const val KEY_SIDEBAR_HANDLE_FRACTION_LEFT_LANDSCAPE = "handle_fraction_left_landscape"
+    const val KEY_SIDEBAR_HANDLE_FRACTION_RIGHT_PORTRAIT = "handle_fraction_right_portrait"
+    const val KEY_SIDEBAR_HANDLE_FRACTION_RIGHT_LANDSCAPE = "handle_fraction_right_landscape"
 
     /** 3.5.26 及以前的单键，只用于迁移读取，不再写入（降级后仍可用）。 */
     const val KEY_SIDEBAR_HANDLE_FRACTION = "handle_fraction"
