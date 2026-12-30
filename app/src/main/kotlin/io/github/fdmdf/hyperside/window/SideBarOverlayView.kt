@@ -138,13 +138,8 @@ internal class SideBarOverlayView(
     private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var haloBaseAlpha = 0
 
+    /** 选中行只有一层柔和底色高亮：任何透明度下都不画描边，避免按下时多出一圈框。 */
     private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    /** 面板完全透明时，选中行改用**描边**：实心底色在花色背景上会糊成一片。 */
-    private val highlightRingPaint =
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = density * 1.4f
-        }
     private val scrollBarPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var scrollBarBaseAlpha = 0
     private val iconPaint =
@@ -224,7 +219,6 @@ internal class SideBarOverlayView(
         panelPaint.color = if (night) 0xFF242427.toInt() else 0xFFF8F8FA.toInt()
         strokePaint.color = if (night) 0x38FFFFFF else 0x14000000
         highlightPaint.color = if (night) 0x33FFFFFF else 0x12000000
-        highlightRingPaint.color = if (night) 0x8CFFFFFF.toInt() else 0x66000000
         // 反色分离层：深色面板配亮描边、浅色面板配暗投影。
         haloPaint.color = if (night) 0x1FFFFFFF else 0x26000000
         scrollBarPaint.color = if (night) 0x59FFFFFF else 0x33000000
@@ -1421,7 +1415,6 @@ internal class SideBarOverlayView(
             (highlightBaseAlpha * (1f + (1f - panelAlpha) * 0.9f) * tint)
                 .toInt()
                 .coerceIn(0, 0x66)
-        highlightRingPaint.alpha = (0x66 * tint).toInt().coerceIn(0, 0xFF)
         scrollBarPaint.alpha = (scrollBarBaseAlpha * tint).toInt().coerceIn(0, 255)
         iconPaint.alpha = (0xFF * tint).toInt().coerceIn(0, 255)
         // 文字与它的反色阴影一起淡出，避免"字淡了影子还在"。
@@ -1491,10 +1484,7 @@ internal class SideBarOverlayView(
         // 手势滑到这一行时要有和普通应用行同样的反馈：没有高亮的话，用户不知道
         // 自己是不是已经"压在搜索入口上"，松手会不会进搜索全靠猜。
         if (selectedRow == HEADER) {
-            if (style.panelAlpha >= 0.35f) {
-                canvas.drawRoundRect(rowRect, radius, radius, highlightPaint)
-            }
-            canvas.drawRoundRect(rowRect, radius, radius, highlightRingPaint)
+            canvas.drawRoundRect(rowRect, radius, radius, highlightPaint)
         }
         canvas.drawRoundRect(rowRect, radius, radius, fieldPaint)
         canvas.drawRoundRect(rowRect, radius, radius, fieldStrokePaint)
@@ -1611,12 +1601,9 @@ internal class SideBarOverlayView(
                     drawRect.right - density * 4f,
                     top + rowHeight - density * 3f,
                 )
-                // 有板子时用实心高亮；板子接近透明时补一圈描边，
-                // 否则实心高亮会和背后的内容混在一起，"选中了哪一项"看不出来。
-                if (style.panelAlpha >= 0.35f) {
-                    canvas.drawRoundRect(rowRect, density * 14f, density * 14f, highlightPaint)
-                }
-                canvas.drawRoundRect(rowRect, density * 14f, density * 14f, highlightRingPaint)
+                // 只用柔和底色高亮，全程不画描边；面板越透明，highlightPaint 的
+                // alpha 会由 applyContentAlphas 反向补偿，拉到 0 也仍能看出选中项。
+                canvas.drawRoundRect(rowRect, density * 14f, density * 14f, highlightPaint)
             }
             val scale = if (index == selectedRow) 1.08f else 1f
             val size = iconSizePx * scale
@@ -1692,9 +1679,17 @@ internal class SideBarOverlayView(
         )
     }
 
-    // ---- 字母轨道（键盘降级） ----
+    // ---- 字母轨道（搜索态常驻） ----
 
-    private fun railVisible(): Boolean = searching && keyboardUnavailable
+    /**
+     * 搜索态一进入就显示 A–Z 轨道，不再等键盘弹出失败才作为降级出现。
+     *
+     * 旧逻辑把轨道绑在 `keyboardUnavailable` 上：键盘正常弹出来时看不到轨道，
+     * 键盘没弹出来或中途收起时轨道又会突然出现，首次使用完全无法预期。
+     * 现在只要处于搜索态就常驻轨道，键盘与轨道是并列的两种筛选方式：
+     * 键盘可用时照常输入，手指点在右侧轨道上则按首字母筛选。
+     */
+    private fun railVisible(): Boolean = searching
 
     private fun railWidthPx(): Float = density * 16f
 

@@ -290,6 +290,41 @@ internal class HyperOsFreeformCoordinator(
             }
         }
 
+    /**
+     * 设置页右上角「重启作用域」。
+     *
+     * 模块注入在安全中心后台进程（com.miui.securitycenter.remote）里，且模块类不支持热替换，
+     * 装上新 APK 后必须让这个进程重启一次才会重新加载模块。这里只结束自身进程（SIGKILL），
+     * 不碰安全中心其他进程；系统会把这个常驻进程重新拉起，LSPosed 随之重新走一遍
+     * onModuleLoaded，相当于重启作用域。
+     */
+    private val restartScopeReceiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action != ModulePreferences.ACTION_RESTART_SCOPE) return
+                // 导出广播：只认模块应用自己发来的指令（发送方带 shareIdentity 才读得到真实 UID）。
+                if (!isSentByModuleApp(sentFromUid)) {
+                    logger(Log.WARN, "HYPEROS_RESTART_SCOPE_REJECTED_UID_" + sentFromUid, null)
+                    return
+                }
+                logger(Log.INFO, "HYPEROS_RESTART_SCOPE_REQUESTED", null)
+                // 留一点时间让广播事务结束、日志落盘，再结束本进程由系统拉起。
+                handler.postDelayed(
+                    { android.os.Process.killProcess(android.os.Process.myPid()) },
+                    RESTART_SCOPE_DELAY_MS,
+                )
+            }
+        }
+
+    /** 只有模块应用（[ModulePreferences.MODULE_PACKAGE]）发来的广播才算数。 */
+    private fun isSentByModuleApp(uid: Int): Boolean {
+        if (uid < 0) return false
+        return runCatching {
+            context.packageManager.getPackagesForUid(uid)
+                ?.contains(ModulePreferences.MODULE_PACKAGE) == true
+        }.getOrDefault(false)
+    }
+
     fun start() {
         // 这里是 system_server 的主线程：任何未捕获异常都等于开机失败。
         // 整段包一层，失败只记日志，模块静默失效，不影响系统。
@@ -345,6 +380,11 @@ internal class HyperOsFreeformCoordinator(
                 IntentFilter(ModulePreferences.ACTION_CLEAR_SIDEBAR_USAGE),
                 Context.RECEIVER_EXPORTED,
             )
+            context.registerReceiver(
+                restartScopeReceiver,
+                IntentFilter(ModulePreferences.ACTION_RESTART_SCOPE),
+                Context.RECEIVER_EXPORTED,
+            )
         } catch (exception: RuntimeException) {
             logger(Log.WARN, "HYPEROS_OBSERVER_REGISTER_FAILED", exception)
         }
@@ -397,7 +437,9 @@ internal class HyperOsFreeformCoordinator(
         lastSettings = settings
         overlay?.setBackdropAlpha(settings.shadePercent / 100f)
         // 两种呼出共用同一份目录，因此只要有任何一种启用，就要保证目录是最新的。
-        if (settings.enabled && (settings.leftCornerEnabled || settings.rightCornerEnabled)) {
+        // 注意不能只看扇形的两侧底角开关：只开侧边条、把扇形关掉的用户同样依赖目录，
+        // 旧条件会让这类用户的目录在改设置 / 装应用后不再刷新。
+        if (settings.fanActive || settings.sideBarActive) {
             if (selectionChanged || !catalogSnapshot.matches(settings) ||
                 catalogSnapshot.radialApps.isEmpty() || catalogSnapshot.sidebarApps.isEmpty()
             ) {
@@ -1256,6 +1298,8 @@ internal class HyperOsFreeformCoordinator(
         const val SESSION_GAP_MS = 800L
         const val BOTTOM_GESTURE_INSET_DP = 40f
         const val OVERLAY_PREWARM_LIFETIME_MS = 400L
+        /** 收到「重启作用域」后延迟多久结束本进程：等广播事务收尾并留出日志落盘时间。 */
+        const val RESTART_SCOPE_DELAY_MS = 400L
         const val OVERLAY_FAILURE_LOG_INTERVAL_MS = 10_000L
 
         /**

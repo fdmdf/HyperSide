@@ -60,9 +60,10 @@ internal data class ModuleSettingsSnapshot(
     /**
      * 侧边条「松手后点选」：拉出列表后不因为滑到某一项就启动，必须松手再点。
      *
-     * 默认关闭，保持"滑动选中、松手即开"的快路径。
+     * 默认开启（[ModulePreferences.DEFAULT_SIDEBAR_TAP_TO_LAUNCH]）：拉出后先看清列表再点，
+     * 减少滑过时误启动。
      */
-    val sidebarTapToLaunch: Boolean = false,
+    val sidebarTapToLaunch: Boolean = ModulePreferences.DEFAULT_SIDEBAR_TAP_TO_LAUNCH,
     /** 扇形：横屏时屏蔽（不再响应底角斜滑）。 */
     val fanPauseInLandscape: Boolean = ModulePreferences.DEFAULT_PAUSE_IN_LANDSCAPE,
     /** 扇形：游戏模式下屏蔽。 */
@@ -446,7 +447,10 @@ internal data class ModuleSettingsSnapshot(
                         ),
                     ),
                 sidebarTapToLaunch =
-                    preferences.getBoolean(ModulePreferences.KEY_SIDEBAR_TAP_TO_LAUNCH, false),
+                    preferences.getBoolean(
+                        ModulePreferences.KEY_SIDEBAR_TAP_TO_LAUNCH,
+                        ModulePreferences.DEFAULT_SIDEBAR_TAP_TO_LAUNCH,
+                    ),
                 fanPauseInLandscape =
                     preferences.getBoolean(
                         ModulePreferences.KEY_FAN_PAUSE_IN_LANDSCAPE,

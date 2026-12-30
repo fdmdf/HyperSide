@@ -57,6 +57,8 @@ internal object ModulePreferences {
      * 列表同时变成可滚动菜单（拖动滚动、点击启动），适合条目多、想先翻再选的人。
      */
     const val KEY_SIDEBAR_TAP_TO_LAUNCH = "sidebar_tap_to_launch_v1"
+    /** 默认开启松手后点选：拉出后先看内容再选，减少误触启动。 */
+    const val DEFAULT_SIDEBAR_TAP_TO_LAUNCH = true
     const val KEY_VERBOSE_LOG = "verbose_log_enabled"
     const val KEY_BLACKLIST_PACKAGES = "foreground_blacklist_v1"
 
@@ -98,6 +100,14 @@ internal object ModulePreferences {
     const val EXTRA_SIDEBAR_SIDE = "sidebar_side"
 
     /**
+     * 重启作用域：设置应用 → 安全中心后台进程。
+     *
+     * 模块类不能热替换，装完新包或想重新走一遍加载流程时只能让作用域进程重启。
+     * 接收方校验发送方 UID 后延迟结束自身进程，由系统重新拉起并重新注入模块。
+     */
+    const val ACTION_RESTART_SCOPE = "io.github.fdmdf.hyperside.action.RESTART_SCOPE"
+
+    /**
      * 设置页明确指定了「侧边条触发位置」：清掉拖动换边留下的本地覆盖。
      *
      * 为什么需要单发一条：配置里只有"哪一侧"一个值，用户拖到右边之后又在设置页选回左边，
@@ -130,15 +140,16 @@ internal object ModulePreferences {
 
     const val DEFAULT_ENABLED = false
     const val DEFAULT_CORNER_ENABLED = true
-    /** 默认两条路都开：装完就能看到侧边条，不想要可以在「呼出方式」里关掉。 */
-    val DEFAULT_TRIGGER_MODE = TriggerMode.Both
+    /** 默认只开侧边条：装完就能看到侧边条，不想要可以在「呼出样式」里切换。 */
+    val DEFAULT_TRIGGER_MODE = TriggerMode.SideBar
     const val DEFAULT_CORNER_TRIGGER_RANGE_DP = 84
     const val DEFAULT_RADIAL_HIT_RANGE_DP = 100
     const val DEFAULT_RADIAL_ICON_SIZE_DP = 44
     const val MIN_RADIAL_ICON_SIZE_DP = 32
     const val MAX_RADIAL_ICON_SIZE_DP = 56
-    const val DEFAULT_PAUSE_IN_LANDSCAPE = true
-    const val DEFAULT_PAUSE_IN_GAME_MODE = true
+    /** 默认不在横屏 / 游戏模式下隐藏：装完即全场景可用。 */
+    const val DEFAULT_PAUSE_IN_LANDSCAPE = false
+    const val DEFAULT_PAUSE_IN_GAME_MODE = false
     const val DEFAULT_VERBOSE_LOG = false
     /** 默认全透明：呼出扇形时不压暗身后内容。 */
     const val DEFAULT_SHADE_PERCENT = 0
@@ -211,7 +222,7 @@ internal object ModulePreferences {
     const val MAX_SIDEBAR_EDGE_OFFSET_DP = 28
 
     /** 把手可见长度（也是触摸区高度）。越长越好按，但会吃掉更多边缘区域。 */
-    const val SIDEBAR_HANDLE_HEIGHT_DP = 64
+    const val SIDEBAR_HANDLE_HEIGHT_DP = 100
     const val MIN_SIDEBAR_HANDLE_LENGTH_DP = 36
     const val MAX_SIDEBAR_HANDLE_LENGTH_DP = 120
 
@@ -232,17 +243,17 @@ internal object ModulePreferences {
     const val MAX_SIDEBAR_INWARD_THRESHOLD_DP = 60
 
     /** 列表每行高度：密一点能多放几项，松一点更好点。 */
-    const val SIDEBAR_ROW_HEIGHT_DP = 56f
+    const val SIDEBAR_ROW_HEIGHT_DP = 44f
     const val MIN_SIDEBAR_ROW_HEIGHT_DP = 44
     const val MAX_SIDEBAR_ROW_HEIGHT_DP = 72
 
     /** 列表宽度：长应用名需要更宽，窄一点更不挡内容。 */
-    const val SIDEBAR_PANEL_WIDTH_DP = 148f
+    const val SIDEBAR_PANEL_WIDTH_DP = 120f
     const val MIN_SIDEBAR_PANEL_WIDTH_DP = 120
     const val MAX_SIDEBAR_PANEL_WIDTH_DP = 220
 
     /** 一屏最多几行：超出的部分靠上下拖动滚动。 */
-    const val SIDEBAR_MAX_VISIBLE_ROWS = 7
+    const val SIDEBAR_MAX_VISIBLE_ROWS = 6
     const val MIN_SIDEBAR_MAX_VISIBLE_ROWS = 3
     const val MAX_SIDEBAR_MAX_VISIBLE_ROWS = 12
 
@@ -306,16 +317,16 @@ internal object ModulePreferences {
     /**
      * 侧边条列表图标直径（dp），与扇形的「图标大小」独立。
      *
-     * 列表行高默认 56dp，图标取 44dp 时上下各留 6dp；调大要同时留意行高，
+     * 列表行高默认 44dp，图标取 32dp 时上下各留 6dp；调大要同时留意行高，
      * 超出部分会被裁切，所以上限只到 56。
      */
     const val KEY_SIDEBAR_ICON_SIZE_DP = "sidebar_icon_size_dp_v1"
-    const val SIDEBAR_ICON_SIZE_DP = 44
+    const val SIDEBAR_ICON_SIZE_DP = 32
     const val MIN_SIDEBAR_ICON_SIZE_DP = 32
     const val MAX_SIDEBAR_ICON_SIZE_DP = 56
 
-    /** 侧边条默认左右都显示，与安装后"两边都能拉"的直觉一致。 */
-    val DEFAULT_SIDEBAR_SIDES = SideBarSides.Both
+    /** 侧边条默认只在右侧显示，避免与左侧边缘返回手势抢区域。 */
+    val DEFAULT_SIDEBAR_SIDES = SideBarSides.Right
 
     /**
      * 常驻把手的窗口宽度：比可见细条宽得多，否则按不中。

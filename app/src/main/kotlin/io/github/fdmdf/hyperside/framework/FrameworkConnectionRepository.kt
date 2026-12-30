@@ -300,6 +300,35 @@ internal class FrameworkConnectionRepository(private val context: Context) {
         }
     }
 
+    /**
+     * 用一份导入的配置整体覆盖当前设置。
+     *
+     * 与逐项设置走同一条串行写入路径（[updateSettings]），写入成功后会推送全量快照，
+     * hook 侧立刻切到新配置。同时下发一次「触发位置已明确指定」，清掉拖动换边
+     * 留下的本地覆盖，避免导入的侧边条位置被旧覆盖顶掉。
+     */
+    fun importSettings(settings: ModuleSettingsSnapshot) {
+        updateSettings { settings }
+        notifySideDefault(settings.sidebarSides)
+    }
+
+    /**
+     * 请求重启作用域（安全中心后台进程）。
+     *
+     * 模块只接受带共享身份的这条指令并校验发送方 UID；接收方延迟结束自身进程，
+     * 系统重新拉起后 LSPosed 会重新加载最新模块。只发不等回执：进程退出本身
+     * 不会有回执，界面只提示"已发送"。
+     */
+    fun restartScope() {
+        val intent = Intent(ModulePreferences.ACTION_RESTART_SCOPE)
+        val options = android.app.BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle()
+        try {
+            context.sendBroadcast(intent.setPackage(ModulePreferences.INJECTION_TARGET_PACKAGE), null, options)
+        } catch (_: RuntimeException) {
+            // 接收方不在时忽略：没有可重启的作用域进程。
+        }
+    }
+
     fun requestMissingScopes() {
         worker.execute {
             val connection = activeConnection ?: return@execute

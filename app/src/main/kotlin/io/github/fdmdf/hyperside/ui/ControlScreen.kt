@@ -1,6 +1,11 @@
 package io.github.fdmdf.hyperside.ui
 
 import android.content.ActivityNotFoundException
+import android.content.Context
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
@@ -27,10 +32,13 @@ import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.ElectricalServices
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SwipeRight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -50,6 +59,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
@@ -57,6 +67,8 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import io.github.fdmdf.hyperside.BuildConfig
 import io.github.fdmdf.hyperside.R
+import io.github.fdmdf.hyperside.config.ModuleSettingsSnapshot
+import io.github.fdmdf.hyperside.config.SettingsTransfer
 import io.github.fdmdf.hyperside.framework.FrameworkConnectionIssue
 import io.github.fdmdf.hyperside.framework.FrameworkConnectionState
 import io.github.fdmdf.hyperside.framework.FrameworkConnectionStatus
@@ -64,13 +76,20 @@ import io.github.fdmdf.hyperside.ui.component.TopBarBackdrop
 import io.github.fdmdf.hyperside.ui.component.captureForTopBar
 import io.github.fdmdf.hyperside.ui.component.rememberTopBarBackdrop
 import io.github.fdmdf.hyperside.ui.component.topBarContainerColor
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
@@ -89,6 +108,8 @@ internal fun ControlScreen(
     onModuleEnabledChange: (Boolean) -> Unit,
     onVerboseLogChange: (Boolean) -> Unit,
     onRequestScopes: () -> Unit,
+    onRestartScope: () -> Unit,
+    onImportSettings: (ModuleSettingsSnapshot) -> Unit,
     onNavigateToRadialSettings: () -> Unit,
     onNavigateToBlacklist: () -> Unit,
     onNavigateToZoomOptions: () -> Unit,
@@ -97,6 +118,48 @@ internal fun ControlScreen(
     val backdrop = rememberTopBarBackdrop()
     val topBarColor = topBarContainerColor(backdrop)
     val featuresEnabled = state.settingsEditable && state.settings.enabled
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val exportLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument(SettingsTransfer.MIME_TYPE),
+        ) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            val text = SettingsTransfer.encode(state.settings)
+            scope.launch {
+                val exported =
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            context.contentResolver.openOutputStream(uri)?.use { stream ->
+                                stream.write(text.toByteArray(Charsets.UTF_8))
+                            } ?: error("output stream unavailable")
+                        }.isSuccess
+                    }
+                Toast.makeText(
+                    context,
+                    if (exported) R.string.config_export_success else R.string.config_export_failed,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    val importLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                val text =
+                    withContext(Dispatchers.IO) {
+                        runCatching { readTextLimited(context, uri, MAX_CONFIG_FILE_BYTES) }.getOrNull()
+                    }
+                val imported =
+                    text?.let { raw -> runCatching { SettingsTransfer.decode(raw) }.getOrNull() }
+                if (imported == null) {
+                    Toast.makeText(context, R.string.config_import_invalid, Toast.LENGTH_SHORT).show()
+                } else {
+                    onImportSettings(imported)
+                    Toast.makeText(context, R.string.config_import_success, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val windowWidth = maxWidth
@@ -108,17 +171,25 @@ internal fun ControlScreen(
                     .union(WindowInsets.ime),
             topBar = {
                 TopBarBackdrop(backdrop) {
+                    val restartActions: @Composable () -> Unit = {
+                        RestartScopeAction(
+                            connected = state.status == FrameworkConnectionStatus.Connected,
+                            onRestartScope = onRestartScope,
+                        )
+                    }
                     if (isWideScreen) {
                         SmallTopAppBar(
                             title = stringResource(R.string.app_name),
                             color = topBarColor,
                             scrollBehavior = scrollBehavior,
+                            actions = { restartActions() },
                         )
                     } else {
                         TopAppBar(
                             title = stringResource(R.string.app_name),
                             color = topBarColor,
                             scrollBehavior = scrollBehavior,
+                            actions = { restartActions() },
                         )
                     }
                 }
@@ -163,6 +234,19 @@ internal fun ControlScreen(
                             onNavigateToBlacklist = onNavigateToBlacklist,
                         )
                     }
+                    item(key = "config") {
+                        ConfigTransferCard(
+                            enabled = state.settingsEditable,
+                            onExport = {
+                                val stamp =
+                                    SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+                                exportLauncher.launch(
+                                    "${SettingsTransfer.FILE_NAME_PREFIX}-$stamp.json",
+                                )
+                            },
+                            onImport = { importLauncher.launch(arrayOf("*/*")) },
+                        )
+                    }
                     item(key = "about") {
                         AboutCard(
                             state = state,
@@ -173,6 +257,71 @@ internal fun ControlScreen(
                 }
             }
         }
+    }
+}
+
+/** 主页面顶栏右上角：重启作用域（让安全中心后台进程重新拉起并重新加载模块）。 */
+@Composable
+private fun RestartScopeAction(connected: Boolean, onRestartScope: () -> Unit) {
+    val context = LocalContext.current
+    IconButton(
+        onClick = {
+            if (connected) {
+                onRestartScope()
+                Toast.makeText(context, R.string.restart_scope_sent, Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, R.string.restart_scope_unavailable, Toast.LENGTH_SHORT).show()
+            }
+        },
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.RestartAlt,
+            contentDescription = stringResource(R.string.restart_scope_title),
+            tint =
+                if (connected) MiuixTheme.colorScheme.onBackground
+                else MiuixTheme.colorScheme.disabledOnSecondaryVariant,
+        )
+    }
+}
+
+/** 配置导出 / 导入入口。 */
+@Composable
+private fun ConfigTransferCard(
+    enabled: Boolean,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        ArrowPreference(
+            title = stringResource(R.string.config_export_title),
+            summary = stringResource(R.string.config_export_summary),
+            onClick = onExport,
+            enabled = enabled,
+            startAction = { PreferenceIcon(Icons.Rounded.FileUpload, enabled) },
+        )
+        ArrowPreference(
+            title = stringResource(R.string.config_import_title),
+            summary = stringResource(R.string.config_import_summary),
+            onClick = onImport,
+            enabled = enabled,
+            startAction = { PreferenceIcon(Icons.Rounded.FileDownload, enabled) },
+        )
+    }
+}
+
+/** 读取用户选中的配置文件；超过上限直接放弃，避免把超大文件整份读进内存。 */
+private fun readTextLimited(context: Context, uri: Uri, maxBytes: Int): String? {
+    val stream = context.contentResolver.openInputStream(uri) ?: return null
+    return stream.use { input ->
+        val output = java.io.ByteArrayOutputStream()
+        val chunk = ByteArray(8 * 1024)
+        while (true) {
+            val read = input.read(chunk)
+            if (read < 0) break
+            if (output.size() + read > maxBytes) return null
+            output.write(chunk, 0, read)
+        }
+        output.toString(Charsets.UTF_8.name())
     }
 }
 
@@ -602,6 +751,9 @@ private const val UPSTREAM_REPO_URL = "https://github.com/Mangi-11/FlymeFreeform
 
 /** 交流反馈：QQ 群邀请链接，点击后交给系统/QQ 打开。 */
 private const val FEEDBACK_GROUP_URL = "https://qm.qq.com/q/OrRJTQDcsw"
+
+/** 导入配置文件的最大字节数：正常导出只有几 KB，超过这个量级的一定不是本应用写的。 */
+private const val MAX_CONFIG_FILE_BYTES = 256 * 1024
 
 private const val RadialBaseShortEdgeDp = 400f
 private const val RadialBaseArcRadiusDp = 242f

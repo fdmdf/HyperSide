@@ -229,7 +229,7 @@ UP
   不额外烤一份图标——list 有几百项时，这一步决定了 system_server 会不会 OOM。
 - 排序逻辑抽在 `platform/SideBarOrder`，纯函数、不碰 Android，便于单测。
 - 从未置顶过的新用户：前 6 项沿用扇形的「最近使用」，后面同样按频率接上。
-- 上限 300 项（`SIDEBAR_SIZE_LIMIT`），正常机型整机可启动应用都在这个数以内。
+- 上限 1000 项（`SIDEBAR_SIZE_LIMIT`，仅防异常机型）；目录由 LauncherApps 与 PackageManager 两路汇总，不再按条数截断。
 
 一屏显示几行由「一屏行数」决定（默认 7，可调 3–12），超出的滚动查看。
 扇形固定 6 格（第 7 格是「更多」），因此第 7 项之后只有侧边条看得到——设置页会
@@ -512,7 +512,7 @@ adb logcat -s HyperSide | grep HYPEROS_
 |---|---|---|
 | `SIDEBAR_HANDLE_TOUCH_WIDTH_DP` | 22dp | 把手触摸宽度；窄了按不中，宽了更吃边缘手势 |
 | `SIDEBAR_MAX_VISIBLE_ROWS` | 7 | 「一屏行数」的默认值（实际取值看设置） |
-| `SIDEBAR_SIZE_LIMIT` | 300 | 侧边条总条数上限，防异常机型把堆吃穿 |
+| `SIDEBAR_SIZE_LIMIT` | 1000 | 侧边条总条数上限，防异常机型把堆吃穿 |
 
 ## 6. 二次开发
 

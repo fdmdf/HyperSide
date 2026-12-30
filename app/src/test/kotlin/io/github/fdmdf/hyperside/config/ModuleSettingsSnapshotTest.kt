@@ -55,11 +55,19 @@ class ModuleSettingsSnapshotTest {
         assertEquals(ModulePreferences.SIDEBAR_ANIM_MS, snapshot.sidebarAnimMs)
         assertTrue(snapshot.sidebarSearchEntry)
         assertTrue(snapshot.sidebarUsageSort)
-        assertTrue(snapshot.fanPauseInLandscape)
-        assertTrue(snapshot.fanPauseInGameMode)
-        assertTrue(snapshot.sidebarPauseInLandscape)
-        assertTrue(snapshot.sidebarPauseInGameMode)
-        assertFalse(snapshot.sidebarTapToLaunch)
+        assertFalse(snapshot.fanPauseInLandscape)
+        assertFalse(snapshot.fanPauseInGameMode)
+        assertFalse(snapshot.sidebarPauseInLandscape)
+        assertFalse(snapshot.sidebarPauseInGameMode)
+        assertTrue(snapshot.sidebarTapToLaunch)
+        // 出厂默认：仅侧边条、仅右侧、把手 100dp、行高 44dp、图标 32dp、宽度 120dp、一屏 6 行。
+        assertEquals(TriggerMode.SideBar, snapshot.triggerMode)
+        assertEquals(SideBarSides.Right, snapshot.sidebarSides)
+        assertEquals(100, snapshot.sidebarHandleLengthDp)
+        assertEquals(44, snapshot.sidebarRowHeightDp)
+        assertEquals(32, snapshot.sidebarIconSizeDp)
+        assertEquals(120, snapshot.sidebarPanelWidthDp)
+        assertEquals(6, snapshot.sidebarMaxVisibleRows)
     }
 
     @Test
@@ -331,9 +339,9 @@ class ModuleSettingsSnapshotTest {
     }
 
     @Test
-    fun sideBarSidesRoundTripAndDefaultToBoth() {
+    fun sideBarSidesRoundTripAndDefaultToRight() {
         assertEquals(
-            SideBarSides.Both,
+            SideBarSides.Right,
             ModuleSettingsSnapshot.readFrom(InMemoryPreferences()).sidebarSides,
         )
 

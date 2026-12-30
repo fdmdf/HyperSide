@@ -82,6 +82,7 @@ dependencies {
     // 只参与编译，绝不进 dex，否则运行时会和 bootclasspath 的真实类撞名。
     compileOnly(files(rootProject.file("libs/hidden-stubs.jar")))
     implementation(libs.dexkit)
+    implementation(libs.kotlinx.serialization.json)
     implementation(libs.libxposed.service)
     implementation(libs.miuix.blur)
     implementation(libs.miuix.nav)

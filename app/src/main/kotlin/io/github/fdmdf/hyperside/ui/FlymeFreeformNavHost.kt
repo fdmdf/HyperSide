@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import io.github.fdmdf.hyperside.apps.SelectableEntry
+import io.github.fdmdf.hyperside.config.ModuleSettingsSnapshot
 import io.github.fdmdf.hyperside.config.PinnedTarget
 import io.github.fdmdf.hyperside.config.SideBarSides
 import io.github.fdmdf.hyperside.config.SidebarStyleField
@@ -74,6 +75,8 @@ internal fun HyperSideNavHost(
     onSidebarUsageSortChange: (Boolean) -> Unit,
     onClearSidebarUsage: () -> Unit,
     onRequestScopes: () -> Unit,
+    onRestartScope: () -> Unit,
+    onImportSettings: (ModuleSettingsSnapshot) -> Unit,
     onPinnedTargetsChange: (List<PinnedTarget>) -> Unit,
     onBlacklistChange: (List<String>) -> Unit,
 ) {
@@ -147,6 +150,8 @@ internal fun HyperSideNavHost(
                 onModuleEnabledChange = onModuleEnabledChange,
                 onVerboseLogChange = onVerboseLogChange,
                 onRequestScopes = onRequestScopes,
+                onRestartScope = onRestartScope,
+                onImportSettings = onImportSettings,
                 onNavigateToRadialSettings = navigateToRadialSettings,
                 onNavigateToBlacklist = navigateToBlacklist,
                 onNavigateToZoomOptions = navigateToZoomOptions,

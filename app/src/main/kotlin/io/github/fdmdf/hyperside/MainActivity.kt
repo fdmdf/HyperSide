@@ -62,6 +62,8 @@ class MainActivity : ComponentActivity() {
                     onSidebarUsageSortChange = repository::setSidebarUsageSort,
                     onClearSidebarUsage = repository::clearSidebarUsageHistory,
                     onRequestScopes = repository::requestMissingScopes,
+                    onRestartScope = repository::restartScope,
+                    onImportSettings = repository::importSettings,
                     onPinnedTargetsChange = repository::setPinnedTargets,
                     onBlacklistChange = repository::setBlacklistPackages,
                     onShowSystemAppsChange = repository::setShowSystemApps,

@@ -50,7 +50,7 @@
     <string name="radial_apps_empty_summary">未置顶任何应用，扇形里只有“更多”；侧边条仍会按使用频率列出全部应用</string>
     <string name="radial_apps_count_summary">已置顶 %1$d 项，其余按使用频率自动补在侧边条里</string>
     <string name="sidebar_tap_to_launch_title">松手后点选</string>
-    <string name="sidebar_tap_to_launch_summary">开启后拉出列表不会因为滑到某一项就直接启动：松手把列表留在屏上，点某一项才打开，列表可自由滚动。默认关闭（推荐）：滑到哪就开哪最快，适合已经记熟位置的人</string>
+    <string name="sidebar_tap_to_launch_summary">开启后拉出列表不会因为滑到某一项就直接启动：松手把列表留在屏上，点某一项才打开，列表可自由滚动。默认开启（推荐）：先看清列表再点选，减少滑过时误启动；关闭后滑到哪就开哪，适合已经记熟位置的人</string>
     <string name="sidebar_handle_position_title">把手位置</string>
     <string name="sidebar_handle_position_summary">长按屏幕边缘的细把手后上下拖动即可调整，松手自动记住，重启仍在。只留一侧时还能把把手横向拖到另一侧；「触发位置」是默认值，点「恢复默认位置」可回到它。触发时长见下方「长按响应」</string>
     <string name="sidebar_handle_reset_title">恢复默认位置</string>
@@ -81,7 +81,7 @@
     <string name="sidebar_anim_ms_title">弹出动画</string>
     <string name="sidebar_anim_ms_summary">面板弹出与收回的时长，开关共用同一个值。190ms 与原生侧边栏实测的 170–210ms 对齐（推荐）；调短更干脆，调长更柔和</string>
     <string name="sidebar_icon_size_title">列表图标</string>
-    <string name="sidebar_icon_size_summary">侧边条里图标的大小，与「扇形」分组里的「扇形图标大小」互不影响。行高默认 56dp 时 44dp 最协调（推荐）；调到接近行高会让图标上下顶满</string>
+    <string name="sidebar_icon_size_summary">侧边条里图标的大小，与「扇形」分组里的「扇形图标大小」互不影响。行高默认 44dp 时 32dp 最协调（推荐）；调到接近行高会让图标上下顶满</string>
     <string name="sidebar_search_entry_title">搜索入口</string>
     <string name="sidebar_search_entry_summary">开启后列表首行固定是搜索框，点它即可输入名称、拼音或首字母查找。应用少到一屏能看完时可以关掉，把这一行还给列表（默认开启，推荐）</string>
     <string name="sidebar_usage_sort_title">按使用频率排序</string>
@@ -153,6 +153,17 @@
     <string name="about_own_repo_summary">fdmdf/HyperSide</string>
     <string name="about_upstream_title">上游地址</string>
     <string name="about_upstream_summary">Mangi-11/FlymeFreeform</string>
+    <string name="config_export_title">导出配置</string>
+    <string name="config_export_summary">把全部设置（含置顶应用、排除列表）保存为 JSON 文件</string>
+    <string name="config_import_title">导入配置</string>
+    <string name="config_import_summary">从 JSON 文件恢复全部设置，覆盖当前配置</string>
+    <string name="config_export_success">配置已导出</string>
+    <string name="config_export_failed">导出失败，请重试</string>
+    <string name="config_import_success">配置已导入</string>
+    <string name="config_import_invalid">导入失败：不是有效的 HyperSide 配置文件</string>
+    <string name="restart_scope_title">重启作用域</string>
+    <string name="restart_scope_sent">已发送重启作用域指令</string>
+    <string name="restart_scope_unavailable">框架未连接，无法重启作用域</string>
     <string name="fan_pause_landscape_title">横屏时屏蔽</string>
     <string name="fan_pause_landscape_summary">横屏时底角斜滑不再呼出扇形，转回竖屏自动恢复；不影响侧边条</string>
     <string name="fan_pause_game_title">游戏模式下屏蔽</string>

@@ -66,9 +66,11 @@ class SideBarGeometryTest {
 
     @Test
     fun initialScrollKeepsTheTouchedRowVisibleWithoutOverScrolling() {
-        val rows = 7
+        // 按当前默认几何取一屏行数，并把起点放在贴近屏幕底部的位置：
+        // 这时列表顶边会被屏幕下沿夹住，起点落在列表靠下的行，必然触发初始滚动。
+        val rows = SideBarGeometry.visibleRows(12, displayHeight, density)
         val height = SideBarGeometry.panelHeightPx(rows, density)
-        val anchorY = 2000f
+        val anchorY = displayHeight - 50f
         val top = SideBarGeometry.panelTop(anchorY, height, displayHeight, density)
         val scroll = SideBarGeometry.initialScrollPx(anchorY, top, 12, rows, density)
         val index = SideBarGeometry.rowIndexAt(anchorY, top, 12, rows, scroll, density)

@@ -3,8 +3,13 @@ package io.github.fdmdf.hyperside.platform.hyperos
 import android.app.usage.UsageStatsManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
+import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
@@ -20,7 +25,6 @@ import io.github.fdmdf.hyperside.platform.AppCatalogSnapshot
 import io.github.fdmdf.hyperside.platform.RadialEntry
 import io.github.fdmdf.hyperside.platform.SideBarOrder
 import io.github.fdmdf.hyperside.platform.SideBarUsageStore
-import io.github.fdmdf.hyperside.platform.UsageHistory
 import io.github.fdmdf.hyperside.platform.UsageRanking
 import io.github.fdmdf.hyperside.search.AppSearchIndex
 import java.text.Collator
@@ -60,6 +64,23 @@ internal class HyperOsAppCatalog(
     /** 面板图标单独缓存：面板一屏上百个应用，没必要按扇形那档尺寸存。 */
     private val panelIconCache = java.util.WeakHashMap<PinnedTarget, Bitmap>()
 
+    /**
+     * 图标加载失败时的占位图。
+     *
+     * 缺图标只该"难看一点"，绝不该让整个应用从侧边条里消失——旧实现 `icon == null` 就
+     * `continue`，一个烤图失败的应用会静默缺席，用户看到的是"我明明装了却找不到"。
+     * 统一用系统默认活动图标兜底，全进程共用一张位图，不额外占内存。
+     */
+    private val fallbackIcon: Bitmap by lazy(LazyThreadSafetyMode.NONE) {
+        runCatching { context.packageManager.defaultActivityIcon.toBitmap(ICON_SIZE_PX) }
+            .getOrElse { createBitmap(ICON_SIZE_PX, ICON_SIZE_PX, Bitmap.Config.ARGB_8888) }
+    }
+
+    private val fallbackPanelIcon: Bitmap by lazy(LazyThreadSafetyMode.NONE) {
+        runCatching { context.packageManager.defaultActivityIcon.toBitmap(PANEL_ICON_SIZE_PX) }
+            .getOrElse { createBitmap(PANEL_ICON_SIZE_PX, PANEL_ICON_SIZE_PX, Bitmap.Config.ARGB_8888) }
+    }
+
     @Volatile
     private var disposed = false
 
@@ -73,7 +94,8 @@ internal class HyperOsAppCatalog(
                 // 一次枚举出全部可启动应用：侧边条要按频率从**整份**列表里挑，
                 // 不能先按名称截断再挑——那样字母序靠后的常用应用（中文名尤其明显）
                 // 会连进入排序的资格都没有。
-                val allApps = buildAllApps(APP_LIST_LIMIT)
+                val collected = collectCandidates()
+                val allApps = buildAllApps(collected.candidates)
                 val panel = allApps.take(PANEL_SIZE_LIMIT)
                 val sidebar = buildSidebarEntries(settings, entries, allApps)
                 publish(
@@ -84,6 +106,15 @@ internal class HyperOsAppCatalog(
                         settings = settings,
                         builtAtMs = SystemClock.uptimeMillis(),
                     ),
+                )
+                // 目录规模的诊断：侧边条缺应用时，先看这几个数字对不对得上
+                // （LAUNCHER 是桌面同源的来源，EXTRA 是只从 PackageManager 补到的数量）。
+                logger(
+                    Log.INFO,
+                    "HYPEROS_CATALOG_APPS_" + allApps.size + "_SIDEBAR_" + sidebar.size +
+                        "_PANEL_" + panel.size + "_LAUNCHER_" + collected.launcherCount +
+                        "_EXTRA_" + collected.extraCount,
+                    null,
                 )
                 // 顺手把搜索用的三路键（名称 / 全拼 / 首字母）建好。
                 //
@@ -98,6 +129,114 @@ internal class HyperOsAppCatalog(
 
     fun close() {
         disposed = true
+    }
+
+    /** 一条候选：组件、显示名，以及来自 LauncherApps 时原始的活动信息（用来取图标）。 */
+    private data class AppCandidate(
+        val component: ComponentName,
+        val label: String,
+        val info: LauncherActivityInfo?,
+    )
+
+    private data class CandidateSet(
+        val candidates: List<AppCandidate>,
+        val launcherCount: Int,
+        val extraCount: Int,
+    )
+
+    /**
+     * 汇总本机所有可从桌面启动的应用。
+     *
+     * 只信 `LauncherApps.getActivityList` 是不够的：它受调用方 UID 的包可见性、
+     * 启动器侧的过滤等因素影响，个别在桌面上明明看得见的应用可能不在返回里，
+     * 且失败时只是一个空表、没有任何报错——表现就是"侧边条里少了某个应用"。
+     * 所以再补两条独立的 PackageManager 路径，按包名合并：
+     * 1. `queryIntentActivities(MAIN / LAUNCHER)`：解析桌面入口；
+     * 2. `getInstalledApplications()` + `getLaunchIntentForPackage()`：有启动入口的已安装应用。
+     *
+     * 补源里才出现、LauncherApps 没有返回的应用会各打一条 `HYPEROS_CATALOG_PM_ONLY_<包名>`，
+     * 方便确认到底是哪条路把它捡回来的。
+     */
+    private fun collectCandidates(): CandidateSet {
+        val launcherApps = context.getSystemService(LauncherApps::class.java)
+        val pm = context.packageManager
+        val collator = Collator.getInstance(Locale.getDefault())
+        val byPackage = LinkedHashMap<String, AppCandidate>()
+
+        val launcherList =
+            launcherApps?.let { launcher ->
+                runCatching { launcher.getActivityList(null, Process.myUserHandle()) }
+                    .onFailure { logger(Log.WARN, "HYPEROS_CATALOG_LAUNCHER_QUERY_FAILED", it) }
+                    .getOrNull()
+            }.orEmpty()
+        // 同一包有多个桌面入口时按名称序取第一个，结果确定、与旧实现一致。
+        val launcherSorted = launcherList.sortedWith { a, b -> collator.compare(labelOf(a), labelOf(b)) }
+        for (info in launcherSorted) {
+            val packageName = info.componentName.packageName
+            if (packageName == context.packageName) continue
+            byPackage.putIfAbsent(
+                packageName,
+                AppCandidate(info.componentName, labelOf(info), info),
+            )
+        }
+        val launcherCount = byPackage.size
+
+        // 源 2：PackageManager 解析桌面入口。
+        val resolved =
+            runCatching {
+                pm.queryIntentActivities(
+                    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
+                    0,
+                )
+            }.onFailure { logger(Log.WARN, "HYPEROS_CATALOG_RESOLVE_FAILED", it) }
+                .getOrNull()
+                .orEmpty()
+        for (resolveInfo in resolved) {
+            val activity = resolveInfo.activityInfo ?: continue
+            val packageName = activity.packageName ?: continue
+            if (packageName == context.packageName || byPackage.containsKey(packageName)) continue
+            byPackage[packageName] =
+                AppCandidate(
+                    component = ComponentName(activity.packageName, activity.name),
+                    label = labelOf(resolveInfo, activity),
+                    info = null,
+                )
+            logger(Log.INFO, "HYPEROS_CATALOG_PM_ONLY_" + packageName, null)
+        }
+
+        // 源 3：已安装应用里有启动入口的那些。
+        val installed =
+            runCatching { pm.getInstalledApplications(0) }
+                .onFailure { logger(Log.WARN, "HYPEROS_CATALOG_INSTALLED_FAILED", it) }
+                .getOrNull()
+                .orEmpty()
+        for (application in installed) {
+            val packageName = application.packageName ?: continue
+            if (packageName == context.packageName || byPackage.containsKey(packageName)) continue
+            val launch =
+                runCatching { pm.getLaunchIntentForPackage(packageName) }.getOrNull() ?: continue
+            val component =
+                launch.component
+                    ?: runCatching { launch.resolveActivity(pm) }.getOrNull()
+                    ?: continue
+            byPackage[packageName] =
+                AppCandidate(
+                    component = component,
+                    label = labelOf(application),
+                    info = null,
+                )
+            logger(Log.INFO, "HYPEROS_CATALOG_PM_ONLY_" + packageName, null)
+        }
+
+        val sorted =
+            byPackage.values.sortedWith { first, second ->
+                collator.compare(first.label, second.label)
+            }
+        return CandidateSet(
+            candidates = sorted,
+            launcherCount = launcherCount,
+            extraCount = byPackage.size - launcherCount,
+        )
     }
 
     private fun buildEntries(settings: ModuleSettingsSnapshot): List<RadialEntry> {
@@ -243,33 +382,34 @@ internal class HyperOsAppCatalog(
     }
 
     /**
-     * 本机所有能从桌面启动的应用，按名称排序、按包名去重、上限 [limit]。
+     * 把候选列表解析成「标签 + 图标」，一个都不丢。
      *
-     * ColorOS 版这块是系统侧边栏的窗口，HyperOS 没有，所以由模块自己画。
-     * 代价是目录必须一次算全：图标只在这里烤，手势热路径与绘制层都不碰 PackageManager。
+     * 旧实现遇到图标烤不出来（`loadIcon == null`）就 `continue`——这条路径没有任何日志，
+     * 应用从目录里凭空消失。现在改为保留条目、图标用系统默认活动图标兜底，并打一条
+     * `HYPEROS_CATALOG_ICON_MISSING_<包名>` 供排查。
      *
      * 侧边条与「更多」面板共用这一份：[panel] 是它的前 [PANEL_SIZE_LIMIT] 项，
      * 侧边条则拿整份去排名次——两边用的是同一批 Bitmap，不额外占堆。
      */
-    private fun buildAllApps(limit: Int): List<RadialEntry> {
-        val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return emptyList()
-        val all =
-            runCatching { launcherApps.getActivityList(null, Process.myUserHandle()) }.getOrNull()
-                ?: return emptyList()
-        val collator = Collator.getInstance(Locale.getDefault())
-        val seen = HashSet<String>(all.size)
-        val result = ArrayList<RadialEntry>(minOf(all.size, limit))
-        val ordered = all.sortedWith { a, b -> collator.compare(labelOf(a), labelOf(b)) }
-        for (info in ordered) {
-            if (result.size >= limit) break
-            val packageName = info.componentName.packageName
+    private fun buildAllApps(candidates: List<AppCandidate>): List<RadialEntry> {
+        val result = ArrayList<RadialEntry>(candidates.size)
+        for (candidate in candidates) {
+            val packageName = candidate.component.packageName
             if (packageName == context.packageName) continue
-            if (!seen.add(packageName)) continue
-            val target = PinnedTarget.App(packageName, info.componentName.className)
-            val icon = panelIconCache[target] ?: loadIcon(info, target, PANEL_ICON_SIZE_PX)
-            if (icon == null) continue
-            panelIconCache[target] = icon
-            result += RadialEntry(target = target, label = labelOf(info), icon = icon)
+            val target = PinnedTarget.App(packageName, candidate.component.className)
+            val cached = panelIconCache[target]
+            val icon = cached ?: loadIcon(candidate.info, target, PANEL_ICON_SIZE_PX)
+            if (icon != null) {
+                panelIconCache[target] = icon
+            } else {
+                logger(Log.WARN, "HYPEROS_CATALOG_ICON_MISSING_" + packageName, null)
+            }
+            result +=
+                RadialEntry(
+                    target = target,
+                    label = candidate.label,
+                    icon = icon ?: fallbackPanelIcon,
+                )
         }
         return result
     }
@@ -301,13 +441,35 @@ internal class HyperOsAppCatalog(
         label: String,
     ): RadialEntry? {
         if (target.packageName == context.packageName) return null
-        val icon = iconCache[target] ?: loadIcon(info, target) ?: return null
-        iconCache[target] = icon
-        return RadialEntry(target = target, label = label, icon = icon)
+        val cached = iconCache[target]
+        val icon = cached ?: loadIcon(info, target)
+        if (icon != null) {
+            iconCache[target] = icon
+        } else {
+            logger(Log.WARN, "HYPEROS_CATALOG_PIN_ICON_MISSING_" + target.packageName, null)
+        }
+        return RadialEntry(target = target, label = label, icon = icon ?: fallbackIcon)
     }
 
     private fun labelOf(info: LauncherActivityInfo): String =
-        info.label?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: info.componentName.packageName
+        info.label.toString().trim().takeIf { it.isNotEmpty() } ?: info.componentName.packageName
+
+    private fun labelOf(resolveInfo: ResolveInfo, activity: ActivityInfo): String {
+        val pm = context.packageManager
+        val fromResolve =
+            runCatching { resolveInfo.loadLabel(pm).toString().trim() }.getOrNull()
+        if (!fromResolve.isNullOrEmpty()) return fromResolve
+        return labelOf(activity.applicationInfo)
+    }
+
+    private fun labelOf(application: ApplicationInfo?): String {
+        val pm = context.packageManager
+        val label =
+            application?.let {
+                runCatching { it.loadLabel(pm).toString().trim() }.getOrNull()
+            }
+        return label?.takeIf { it.isNotEmpty() } ?: application?.packageName ?: ""
+    }
 
     private fun loadIcon(
         info: LauncherActivityInfo?,
@@ -347,16 +509,9 @@ internal class HyperOsAppCatalog(
         /** 面板图标：一屏上百个，按 96px 烤，省一半内存也不糊。 */
         const val PANEL_ICON_SIZE_PX = 96
         /** 「更多」面板的条目上限：一屏网格能扫到的数量，再多也没人翻。 */
-        const val PANEL_SIZE_LIMIT = 300
-        /**
-         * 侧边条排序的候选池上限。
-         *
-         * 比面板大一档：面板是"按名称一屏一屏扫"的，多出来的应用扫不到也无所谓；
-         * 侧边条是"按频率挑"的，候选池太小就等于把不常用的应用直接踢出列表。
-         */
-        const val APP_LIST_LIMIT = 500
-        /** 侧边条总条数上限：正常情况下整机可启动应用都在这个数以内。 */
-        const val SIDEBAR_SIZE_LIMIT = 300
+        const val PANEL_SIZE_LIMIT = 500
+        /** 侧边条总条数上限：整机可启动应用正常都在这个数以内。 */
+        const val SIDEBAR_SIZE_LIMIT = 1000
         /** 使用频率的统计窗口：一个月足够区分常用与偶尔用，又不会把老习惯算进来。 */
         const val RANK_WINDOW_MS = 30L * 24 * 60 * 60 * 1000
         const val DENSITY_DPI = 480

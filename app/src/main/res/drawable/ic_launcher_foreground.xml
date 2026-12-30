@@ -2,7 +2,12 @@
 <!--
   自适应图标前景：左边一条竖把手，右边三条从把手拉出的列表行。
   图形语义即插件本身——按住屏幕边缘的细条，向内拉出一列应用。
-  纯矢量、无位图依赖，内容落在 108dp 画布的安全区内（34..77.5）。
+  纯矢量、无位图依赖，几何与 docs/assets/icon.png 逐像素对齐：
+  - 竖把手：x 34..41、y 36..72；
+  - 三行列表：两端都是半径 3.5 的半圆头，左端圆心 x=50（最左 46.5），
+    右端圆心依次在 x=74 / 70 / 66（最右 77.5 / 73.5 / 69.5）。
+    y 轴向下时 sweep=0 才是向外鼓：左端从顶到底经左侧、右端从底到顶经右侧，
+    所以两段弧都必须用 sweep=0；写成 1 会在那一端挖出一个内凹的缺口。
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
@@ -16,11 +21,11 @@
     <!-- 拉出的三行，长度递减，表示竖排列表 -->
     <path
         android:fillColor="#FFFF6900"
-        android:pathData="M50,40.5 a3.5,3.5 0 0 1 0,7 h24 a3.5,3.5 0 0 1 0,-7 z" />
+        android:pathData="M50,40.5 a3.5,3.5 0 0 0 0,7 h24 a3.5,3.5 0 0 0 0,-7 z" />
     <path
         android:fillColor="#FFFF6900"
-        android:pathData="M50,50.5 a3.5,3.5 0 0 1 0,7 h20 a3.5,3.5 0 0 1 0,-7 z" />
+        android:pathData="M50,50.5 a3.5,3.5 0 0 0 0,7 h20 a3.5,3.5 0 0 0 0,-7 z" />
     <path
         android:fillColor="#FFFF6900"
-        android:pathData="M50,60.5 a3.5,3.5 0 0 1 0,7 h16 a3.5,3.5 0 0 1 0,-7 z" />
+        android:pathData="M50,60.5 a3.5,3.5 0 0 0 0,7 h16 a3.5,3.5 0 0 0 0,-7 z" />
 </vector>
