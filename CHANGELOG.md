@@ -9,6 +9,9 @@
   并校验文件头与版本号。
 - **重启作用域**：首页右上角新增按钮，点击后由模块结束安全中心后台进程（`com.miui.securitycenter.remote`），
   系统重新拉起时 LSPosed 会重新加载模块，装上新包或想重载时不必再重启手机。
+- **正式签名的 Release 包**：构建脚本支持从环境变量读取发布签名（密钥库不进仓库），
+  GitHub Actions 每次推送到 `main` 会跑单测、签名构建、校验签名，并把 `HyperSide-v<版本>.apk`
+  自动发布到 GitHub Releases 供直接下载安装。
 
 ### 修复
 

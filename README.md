@@ -159,7 +159,18 @@ cd HyperSide
 # 产物：app/build/outputs/apk/release/HyperSide-v*.apk
 ```
 
-本仓库不提供签名密钥，`assembleRelease` 出来的包未签名；自行签名或用 `assembleDebug` 直接装。
+发布签名由环境变量提供（密钥库与口令不入库；未设置时 `assembleRelease` 产出未签名包）：
+
+| 环境变量 | 说明 |
+|---|---|
+| `HYPER_SIDE_KEYSTORE_FILE` | 签名密钥库路径（.jks） |
+| `HYPER_SIDE_KEYSTORE_PASSWORD` | 密钥库口令 |
+| `HYPER_SIDE_KEY_ALIAS` | 密钥别名 |
+| `HYPER_SIDE_KEY_PASSWORD` | 密钥口令（不设则与密钥库口令相同） |
+
+推送到 `main` 后 GitHub Actions 会自动跑单测、用仓库 Secrets 里的同一份密钥签名并构建
+`HyperSide-v<版本>.apk`，校验签名通过后发布到 [Releases](https://github.com/fdmdf/HyperSide/releases)
+（同名标签已存在时更新说明并覆盖附件）。
 
 ---
 
